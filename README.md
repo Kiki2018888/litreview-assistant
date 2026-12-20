@@ -2,7 +2,7 @@
 
 > 面向科研人员的本地优先（local-first）文献精读助手：上传 PDF，自动产出结构化摘要、抽取原子论断（claims），并支持单篇精读问答与摘要翻译。数据全部存于本地，AI 推理通过你自己的 API Key 调用。
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](./LICENSE)
 
 ---
 
@@ -30,6 +30,7 @@
 | 桌面壳 | Electron 35 |
 | 前端 | React 19 + TypeScript + Tailwind CSS 4 + Vite 8 |
 | 后端 | Python + FastAPI + SQLite（SQLAlchemy ORM + FTS5 全文检索） |
+| PDF 解析 | pdfplumber 优先，解析失败时改用 pypdf 读取正文和元数据。 |
 | AI | DeepSeek API（默认，OpenAI 兼容）；同时支持 Moonshot / Kimi 等 OpenAI 兼容 Provider |
 | 打包 | PyInstaller（onedir）+ electron-builder（NSIS） |
 
@@ -121,23 +122,13 @@ docs/         API 契约 / 错误处理 / 已知问题 / 安全说明
 
 ## 📄 许可证
 
-本项目采用 **GNU Affero General Public License v3.0 (AGPLv3)**，完整条款见 [LICENSE](./LICENSE)。
+本项目的原创代码和文档采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE) 许可。
 
-简言之：你可以自由使用、修改、分发本软件，但**衍生作品须以相同协议（AGPLv3）开源**；若你通过网络提供本软件的服务，也须向用户提供对应的源代码。
+该许可不向 Anthropic 及第 2 条列明的其他主体授权。再分发时须保留版权和许可声明，衍生作品也须遵守第 2 条。
 
-```
+此前按 AGPLv3 发布的版本保留原许可。第三方依赖遵循各自的许可，包括采用 [BSD-3-Clause](https://pypi.org/project/pypdf/) 的 pypdf。来自 shadcn/ui 的组件代码见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
 Copyright (C) 2026  XQ
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU Affero General Public License for more details.
-```
 
 ---
 

@@ -1,4 +1,4 @@
-"""PDF 解析器测试 —— pdfplumber / pymupdf / 扫描版 / 元数据."""
+"""PDF 解析器测试 —— pdfplumber / pypdf / 扫描版 / 元数据."""
 
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ from backend.services.pdf_parser import (
     PaperMetadata,
     ParsedPDF,
     _extract_metadata_pdfplumber,
-    _extract_metadata_pymupdf,
+    _extract_metadata_pypdf,
     _parse_with_pdfplumber,
-    _parse_with_pymupdf,
+    _parse_with_pypdf,
     extract_full_text,
     is_document_scanned,
     parse_pdf,
@@ -52,22 +52,58 @@ class TestParseWithPdfplumber:
         assert result is None
 
 
-class TestParseWithPymupdf:
-    """pymupdf fallback 解析测试."""
+class TestParseWithPypdf:
+    """pypdf fallback 解析测试."""
 
-    @pytest.mark.integration
-    def test_parse_real_pdf(self):
-        """真实 PDF."""
-        import tempfile
+    def test_fallback_reads_pages_and_metadata(self, tmp_path):
+        """Force only the primary engine to fail, then read a real PDF."""
+        from pypdf import PdfWriter
+        from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
-            f.write(b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n%%EOF")
-            f.flush()
-            result = _parse_with_pymupdf(f.name)
-        assert isinstance(result, list) or result is None
+        path = tmp_path / "文献样本.pdf"
+        writer = PdfWriter()
+        writer.add_metadata({
+            "/Title": "备用解析测试",
+            "/Author": "Chen, Lin and Wang",
+            "/CreationDate": "D:20240501090000",
+        })
+        for word in ("First", None, "Last"):
+            page = writer.add_blank_page(width=360, height=480)
+            if word is None:
+                continue
+            font = DictionaryObject({
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            })
+            page[NameObject("/Resources")] = DictionaryObject({
+                NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+            })
+            stream = DecodedStreamObject()
+            stream.set_data(f"BT /F1 12 Tf 20 400 Td ({word}) Tj ET".encode("ascii"))
+            page.replace_contents(stream)
+        writer.write(str(path))
+
+        with patch("backend.services.pdf_parser._parse_with_pdfplumber", return_value=None):
+            result = parse_pdf(str(path))
+
+        assert result.parser_used == "pypdf"
+        assert result.page_count == 3
+        assert [p.page_number for p in result.pages] == [1, 2, 3]
+        assert [p.text_content.strip() for p in result.pages] == ["First", "", "Last"]
+        assert result.pages[1].is_scanned
+        assert result.total_chars == sum(len(p.text_content) for p in result.pages)
+        assert result.metadata.title == "备用解析测试"
+        assert result.metadata.authors == ["Chen", "Lin", "Wang"]
+        assert result.metadata.year == 2024
+
+    def test_invalid_pdf(self, tmp_path):
+        path = tmp_path / "broken.pdf"
+        path.write_bytes(b"invalid PDF")
+        assert _parse_with_pypdf(str(path)) is None
 
     def test_parse_nonexistent_file(self):
-        result = _parse_with_pymupdf("/nonexistent/file.pdf")
+        result = _parse_with_pypdf("/nonexistent/file.pdf")
         assert result is None
 
 
@@ -95,7 +131,7 @@ class TestScannedPageDetection:
             total_chars=0,
             is_scanned=True,
             metadata=PaperMetadata(title=None, authors=None, year=None, journal=None),
-            parser_used="pymupdf",
+            parser_used="pypdf",
         )
         assert result.is_scanned is True
         assert result.total_chars == 0
@@ -147,10 +183,15 @@ class TestMetadataExtraction:
         assert meta.title is None
         assert meta.authors is None
 
-    def test_metadata_pymupdf_empty(self):
-        """pymupdf 无元数据时返回空."""
-        result = PaperMetadata(title=None, authors=None, year=None, journal=None)
-        assert result.title is None
+    def test_metadata_pypdf_empty(self, tmp_path):
+        """空白 PDF 不应凭空生成作者、年份或标题。"""
+        from pypdf import PdfWriter
+
+        path = tmp_path / "blank.pdf"
+        writer = PdfWriter()
+        writer.add_blank_page(width=300, height=400)
+        writer.write(str(path))
+        assert _extract_metadata_pypdf(str(path)) == PaperMetadata()
 
 
 def _parse_mocked_pdfplumber_page(tmp_path, filename: str, text: str):
@@ -196,26 +237,26 @@ class TestParsePdfIntegration:
         assert result.metadata.title == "Hello"
         assert result.is_scanned is True
 
-    def test_parse_pdf_fallback_to_pymupdf(self, tmp_path):
-        """pdfplumber 失败 → pymupdf fallback."""
+    def test_parse_pdf_fallback_to_pypdf(self, tmp_path):
+        """pdfplumber 失败 → pypdf fallback."""
         pdf_file = tmp_path / "fb.pdf"
         pdf_file.write_bytes(b"%PDF-1.4\n%%EOF")
         fake_page = PageInfo(page_number=1, text_content="Fallback content with sufficient length for non-scanned page.", char_count=60, is_scanned=False)
         with patch("backend.services.pdf_parser._parse_with_pdfplumber", return_value=None):
-            with patch("backend.services.pdf_parser._parse_with_pymupdf", return_value=[fake_page]):
+            with patch("backend.services.pdf_parser._parse_with_pypdf", return_value=[fake_page]):
                 with patch(
-                    "backend.services.pdf_parser._extract_metadata_pymupdf",
+                    "backend.services.pdf_parser._extract_metadata_pypdf",
                     return_value=PaperMetadata(title="FB", authors=["Y"], year=2022, journal="J"),
                 ):
                     result = parse_pdf(str(pdf_file))
-                    assert result.parser_used == "pymupdf"
+                    assert result.parser_used == "pypdf"
 
     def test_parse_pdf_both_fail(self, tmp_path):
         """两个解析器都失败 → RuntimeError."""
         pdf_file = tmp_path / "fail.pdf"
         pdf_file.write_bytes(b"%PDF-1.4\n%%EOF")
         with patch("backend.services.pdf_parser._parse_with_pdfplumber", return_value=None):
-            with patch("backend.services.pdf_parser._parse_with_pymupdf", return_value=None):
+            with patch("backend.services.pdf_parser._parse_with_pypdf", return_value=None):
                 with pytest.raises(RuntimeError, match="无法解析"):
                     parse_pdf(str(pdf_file))
 

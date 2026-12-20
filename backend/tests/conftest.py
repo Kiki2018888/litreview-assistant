@@ -262,7 +262,7 @@ def mock_scanned_pdf():
         total_chars=9,
         is_scanned=True,
         metadata=PaperMetadata(title=None, authors=None, year=None, journal=None),
-        parser_used="pymupdf",
+        parser_used="pypdf",
     )
     with patch("backend.services.pdf_parser.parse_pdf", return_value=fake):
         yield fake

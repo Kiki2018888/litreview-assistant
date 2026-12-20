@@ -143,7 +143,7 @@ async def upload_pdfs(
     """批量上传 PDF 文献.
 
     单次上限 50 个，单个上限 50MB，仅接受 .pdf。
-    上传后自动解析 pdfplumber → pymupdf 逐页存入 paper_pages。
+    上传后自动解析 pdfplumber → pypdf 逐页存入 paper_pages。
     """
     # -- 数量校验 --
     if len(files) > MAX_UPLOAD_FILE_COUNT:

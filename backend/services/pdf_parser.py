@@ -1,6 +1,6 @@
 """PDF 文本提取服务.
 
-使用 pdfplumber 作为主力解析器，pymupdf 作为 fallback。
+使用 pdfplumber 作为主力解析器，pypdf 作为 fallback。
 提供扫描版 PDF 检测与元数据提取。
 """
 from __future__ import annotations
@@ -93,33 +93,31 @@ def _parse_with_pdfplumber(file_path: str) -> Optional[list[PageInfo]]:
     return pages
 
 
-def _parse_with_pymupdf(file_path: str) -> Optional[list[PageInfo]]:
-    """使用 pymupdf 作为 fallback 逐页提取文本.
+def _parse_with_pypdf(file_path: str) -> Optional[list[PageInfo]]:
+    """使用 pypdf 备用解析器逐页提取文本.
 
     Returns:
         成功返回 PageInfo 列表，失败返回 None。
     """
     try:
-        import fitz  # pymupdf
+        from pypdf import PdfReader
     except ImportError:
-        logger.warning("pymupdf 未安装，无法使用")
+        logger.warning("pypdf 未安装，无法使用")
         return None
 
     pages: list[PageInfo] = []
     try:
-        doc = fitz.open(file_path)
-        for page_num in range(1, doc.page_count + 1):
-            page = doc[page_num - 1]
-            text = page.get_text() or ""
-            char_count = len(text)
-            pages.append(PageInfo(
-                page_number=page_num,
-                text_content=text,
-                char_count=char_count,
-            ))
-        doc.close()
+        with open(file_path, "rb") as stream:
+            reader = PdfReader(stream)
+            for page_num, page in enumerate(reader.pages, start=1):
+                text = page.extract_text() or ""
+                pages.append(PageInfo(
+                    page_number=page_num,
+                    text_content=text,
+                    char_count=len(text),
+                ))
     except Exception as exc:
-        logger.error("pymupdf 解析失败 (%s): %s", file_path, exc)
+        logger.error("pypdf 解析失败 (%s): %s", file_path, exc)
         return None
 
     return pages
@@ -167,26 +165,25 @@ def _extract_metadata_pdfplumber(file_path: str) -> PaperMetadata:
     return meta
 
 
-def _extract_metadata_pymupdf(file_path: str) -> PaperMetadata:
-    """使用 pymupdf 从 PDF 元数据中提取信息（fallback）."""
+def _extract_metadata_pypdf(file_path: str) -> PaperMetadata:
+    """使用 pypdf 从 PDF 元数据中提取信息（fallback）."""
     meta = PaperMetadata()
     try:
-        import fitz
-        doc = fitz.open(file_path)
-        doc_info = doc.metadata or {}
-        doc.close()
+        from pypdf import PdfReader
+        with open(file_path, "rb") as stream:
+            doc_info = PdfReader(stream).metadata or {}
+            raw_author = doc_info.get("/Author") or ""
+            raw_title = doc_info.get("/Title") or ""
+            raw_created = doc_info.get("/CreationDate") or ""
 
-        raw_author = doc_info.get("author", "") or ""
         if raw_author:
             import re
             parts = re.split(r"[,;]|\band\b", str(raw_author))
             meta.authors = [a.strip() for a in parts if a.strip()]
 
-        raw_title = doc_info.get("title", "") or ""
         if raw_title:
             meta.title = str(raw_title)
 
-        raw_created = doc_info.get("creationDate", "") or ""
         if isinstance(raw_created, str) and len(raw_created) >= 4:
             import re
             m = re.search(r"\d{4}", str(raw_created))
@@ -197,7 +194,7 @@ def _extract_metadata_pymupdf(file_path: str) -> PaperMetadata:
                     pass
 
     except Exception as exc:
-        logger.debug("pymupdf 元数据提取失败 (%s): %s", file_path, exc)
+        logger.debug("pypdf 元数据提取失败 (%s): %s", file_path, exc)
 
     return meta
 
@@ -250,7 +247,7 @@ def parse_pdf(file_path: str) -> ParsedPDF:
 
     解析策略：
     1. 首选 pdfplumber 逐页提取文本
-    2. 失败时 fallback 到 pymupdf
+    2. 失败时 fallback 到 pypdf
     3. 两者都失败时抛出 RuntimeError
 
     Args:
@@ -275,14 +272,14 @@ def parse_pdf(file_path: str) -> ParsedPDF:
     pages: Optional[list[PageInfo]] = _parse_with_pdfplumber(str(path))
     parser_used = "pdfplumber"
 
-    # fallback 到 pymupdf
+    # fallback 到 pypdf
     if pages is None:
-        parser_used = "pymupdf"
-        pages = _parse_with_pymupdf(str(path))
+        parser_used = "pypdf"
+        pages = _parse_with_pypdf(str(path))
 
     if pages is None:
         raise RuntimeError(
-            f"无法解析 PDF 文件 {file_path}，pdfplumber 和 pymupdf 均失败。"
+            f"无法解析 PDF 文件 {file_path}，pdfplumber 和 pypdf 均失败。"
             "请检查文件是否损坏或为加密 PDF。"
         )
 
@@ -295,7 +292,7 @@ def parse_pdf(file_path: str) -> ParsedPDF:
     if parser_used == "pdfplumber":
         metadata = _extract_metadata_pdfplumber(str(path))
     else:
-        metadata = _extract_metadata_pymupdf(str(path))
+        metadata = _extract_metadata_pypdf(str(path))
 
     return ParsedPDF(
         file_path=str(path),

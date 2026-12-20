@@ -15,6 +15,7 @@
 
 import os
 import sys
+from importlib.metadata import distribution
 
 # ---------------------------------------------------------------------------
 # 将项目根目录加入 sys.path，确保 "from backend.xxx import yyy" 可解析
@@ -36,8 +37,8 @@ hidden_imports = [
     # multipart 上传（POST /upload 依赖；pip 包名 python-multipart，模块名 multipart）
     'multipart',
     'starlette.formparsers', 'starlette.requests',
-    # pymupdf / pdfplumber
-    'fitz', 'pymupdf', 'pdfplumber', 'pdfplumber._typing',
+    # pypdf / pdfplumber
+    'pypdf', 'pdfplumber', 'pdfplumber._typing',
     # PIL（pdfplumber 图像处理）
     'PIL', 'PIL._imaging',
     # cryptography / keyring
@@ -65,7 +66,19 @@ hidden_imports = [
 datas = [
     ('alembic', 'alembic'),
     ('alembic.ini', '.'),
+    (os.path.join(_project_root, 'LICENSE'), '.'),
 ]
+
+# Include the BSD notice in binary distributions, including onedir builds.
+_pypdf = distribution('pypdf')
+_pypdf_licenses = [
+    (str(_pypdf.locate_file(f)), 'licenses/pypdf')
+    for f in (_pypdf.files or [])
+    if '.dist-info/' in str(f) and f.name.upper().startswith('LICENSE')
+]
+if not _pypdf_licenses:
+    raise RuntimeError('Missing pypdf license in the build environment')
+datas.extend(_pypdf_licenses)
 
 # ---------------------------------------------------------------------------
 # Analysis
@@ -82,6 +95,7 @@ a = Analysis(
     excludes=[
         'tkinter', 'matplotlib', 'numpy', 'scipy',
         'pandas', 'PIL.ImageQt', 'IPython',
+        'fitz', 'pymupdf', 'pymupdfb',  # Exclude legacy PDF engines in reused build environments.
     ],
     noarchive=False,
 )

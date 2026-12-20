@@ -50,7 +50,7 @@
 | `UPLOAD_FILE_TOO_LARGE` | 单个文件 > 50MB | 400 | "文件过大，单个文件上限 50MB" |
 | `UPLOAD_TOO_MANY_FILES` | 单次上传 > 50 个 | 400 | "单次最多上传 50 个文件" |
 | `UPLOAD_INVALID_TYPE` | 非 PDF 文件 | 400 | "仅支持 PDF 格式" |
-| `PDF_PARSE_ERROR` | pdfplumber + pymupdf 均失败 | 500 | "PDF 解析失败，可能是扫描版或加密文件" |
+| `PDF_PARSE_ERROR` | pdfplumber + pypdf 均失败 | 500 | "PDF 解析失败，可能是扫描版或加密文件" |
 | `PDF_SCANNED_DETECTED` | 单页 < 50 字符 | 200（标记） | "检测到扫描版 PDF，已跳过自动提取" |
 | `EXTRACT_FAILED` | 摘要提取 3 次均失败 | 500 | "摘要提取失败，请检查 PDF 质量或手动输入" |
 | `EXTRACT_TIMEOUT` | 提取请求超时 120s | 504 | "提取超时，请稍后重试" |
@@ -194,7 +194,7 @@ data: {"type": "done", "success_count": 48, "fail_count": 2}
 
 示例：
 ```
-[2026-06-04 14:32:01] [ERROR] [req_abc123] [literature_crud] PDF parse failed for paper_id=xxx: pdfplumber error + pymupdf error
+[2026-06-04 14:32:01] [ERROR] [req_abc123] [literature_crud] PDF parse failed for paper_id=xxx: pdfplumber error + pypdf error
 ```
 
 ### 日志文件

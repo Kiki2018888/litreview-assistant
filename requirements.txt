@@ -19,7 +19,7 @@ email-validator==2.1.1
 
 # ---------- PDF Parsing ----------
 pdfplumber==0.11.0
-pymupdf==1.24.5
+pypdf==7.4.2
 
 # ---------- AI Client ----------
 openai==1.30.1
